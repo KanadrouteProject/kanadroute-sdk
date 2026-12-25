@@ -35,10 +35,15 @@ class WalJournalClient(Protocol):
 
 @runtime_checkable
 class KernelContext(Protocol):
-    """Safe, scoped interface exposed by the Kanadroute microkernel to a plugin."""
+    """Safe, scoped interface exposed by the Kanadroute microkernel to a plugin.
+
+    No database entry points are exposed to plugins; plugin accounts are persisted
+    as individual JSON files inside `accounts_dir` (`<plugin_id>/accounts/<id>.json`).
+    """
 
     plugin_id: str
     data_dir: Path
+    accounts_dir: Path
     http_client: httpx.AsyncClient
     wal_journal: WalJournalClient
     logger: logging.Logger

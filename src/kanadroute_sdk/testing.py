@@ -71,6 +71,7 @@ class DummyKernelContext:
     ) -> None:
         self.plugin_id = plugin_id
         self.data_dir = data_dir
+        self.accounts_dir = data_dir / "accounts"
         self.http_client = http_client
         self.wal_journal = InMemoryWalJournal()
         self.logger = logging.getLogger(f"plugin.{plugin_id}")
