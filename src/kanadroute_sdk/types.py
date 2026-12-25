@@ -1,0 +1,270 @@
+"""Core data structures passed across the Kanadroute plugin boundary."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .errors import UpstreamError
+
+
+class HttpClientProfile(BaseModel):
+    """Per-plugin HTTPX client tuning profile."""
+
+    http2: bool = True
+    connect_timeout: float = 10.0
+    read_timeout: float = 300.0
+    write_timeout: float = 60.0
+    pool_timeout: float = 60.0
+    default_headers: dict[str, str] = Field(default_factory=dict)
+    follow_redirects: bool = False
+    idle_line_timeout: float | None = None
+
+
+class RefreshPolicy(BaseModel):
+    """Governs how the kernel's RefreshCoordinator calls plugin refresh hooks."""
+
+    single_attempt: bool = False
+    skew_seconds: int = 300
+    auto_keepalive: bool = False
+    keepalive_interval_seconds: int = 1800
+
+
+@dataclass(slots=True)
+class AccountContext:
+    """Runtime view of a single upstream account passed to plugin hooks."""
+
+    id: str
+    plugin_id: str
+    external_uid: str | None = None
+    region: str = "default"
+    alias: str = ""
+    kind: str = "oauth"
+    device_id: str | None = None
+    email: str | None = None
+    enabled: bool = True
+    checkin_enabled: bool = True
+    reauth_required: bool = False
+    cred_generation: int = 1
+    concurrency_limit: int = 0
+    secrets: dict[str, Any] = field(default_factory=dict)
+    state: dict[str, Any] = field(default_factory=dict)
+
+
+class ModelDescriptor(BaseModel):
+    """Normalized model metadata exported by a provider plugin."""
+
+    id: str
+    display_name: str = ""
+    region: str = "default"
+    context_window: int | None = None
+    min_context_window: int | None = None
+    max_output_tokens: int | None = None
+    supports_tools: bool = True
+    supports_reasoning: bool = False
+    supports_vision: bool = False
+    reasoning_efforts: list[str] = Field(default_factory=list)
+    default_reasoning_effort: str | None = None
+    price_factor: float = 1.0
+    is_free_model: bool = False
+    credit_multiplier: float | None = None
+    description: str = ""
+    aliases: list[str] = Field(default_factory=list)
+    is_default: bool = False
+    raw: dict[str, Any] = Field(default_factory=dict)
+
+
+class CanonicalChatRequest(BaseModel):
+    """Provider-neutral chat request normalized from OpenAI Chat / Responses / Anthropic."""
+
+    model_config = ConfigDict(extra="allow")
+
+    model: str
+    messages: list[dict[str, Any]]
+    stream: bool = False
+    tools: list[dict[str, Any]] | None = None
+    tool_choice: Any = None
+    temperature: float | None = None
+    top_p: float | None = None
+    max_tokens: int | None = None
+    max_completion_tokens: int | None = None
+    presence_penalty: float | None = None
+    frequency_penalty: float | None = None
+    stop: str | list[str] | None = None
+    n: int | None = None
+    reasoning_effort: str | None = None
+    reasoning: dict[str, Any] | None = None
+    stream_options: dict[str, Any] | None = None
+    extra_body: dict[str, Any] | None = None
+    extra_fields: dict[str, Any] = Field(default_factory=dict)
+    client_headers: dict[str, str] = Field(default_factory=dict)
+    session_key: str | None = None
+
+
+@dataclass(slots=True)
+class PreparedRequest:
+    """Serialized upstream HTTP request ready to dispatch."""
+
+    url: str
+    method: str = "POST"
+    headers: dict[str, str] = field(default_factory=dict)
+    body: bytes | dict[str, Any] | None = None
+    model_id: str = ""
+    stream_state: Any = None
+
+
+class UsageData(BaseModel):
+    """Normalized token and credit usage emitted per request."""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    cached_tokens: int = 0
+    cache_creation_tokens: int = 0
+    reasoning_tokens: int = 0
+    credits: float | None = None
+
+
+class StreamEventKind(StrEnum):
+    DELTA = "delta"
+    USAGE = "usage"
+    FINISH = "finish"
+    ERROR = "error"
+    DONE = "done"
+
+
+@dataclass(slots=True)
+class StreamEvent:
+    """Single normalized streaming event yielded by a plugin's `stream_chat`."""
+
+    kind: StreamEventKind
+    content: str | None = None
+    reasoning_content: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
+    custom_tool_calls: list[dict[str, Any]] | None = None
+    finish_reason: str | None = None
+    usage: UsageData | None = None
+    error: UpstreamError | None = None
+    raw_chunk: dict[str, Any] | None = None
+    role: str | None = None
+
+
+class QuotaBucket(BaseModel):
+    """Single credit/token bucket within an account's quota snapshot."""
+
+    key: str
+    label: str
+    total: float | None = None
+    used: float | None = None
+    remaining: float | None = None
+    expiring: float | None = None
+    unit: str = "credits"
+    expires_at: str | None = None
+    active: bool = True
+    recognized: bool = True
+
+
+class QuotaSnapshot(BaseModel):
+    """Aggregated quota picture for a single upstream account."""
+
+    total_remaining: float | None = None
+    total_used: float | None = None
+    hard_limit: float | None = None
+    unit: str = "credits"
+    exceeded: bool = False
+    plan: str = ""
+    expires_at: str | None = None
+    buckets: list[QuotaBucket] = Field(default_factory=list)
+    raw: dict[str, Any] = Field(default_factory=dict)
+
+
+class RefreshOutcome(BaseModel):
+    """Result returned by `ProviderPlugin.refresh_account`."""
+
+    updated: bool = False
+    secrets: dict[str, Any] | None = None
+    state_patch: dict[str, Any] = Field(default_factory=dict)
+    external_uid: str | None = None
+    email: str | None = None
+    mark_reauth: bool = False
+    error: str | None = None
+
+
+class ImportedAccountBundle(BaseModel):
+    """Account payload decoded from a plugin import flow or OAuth completion."""
+
+    external_uid: str | None = None
+    region: str = "default"
+    alias: str = ""
+    kind: str = "oauth"
+    device_id: str | None = None
+    email: str | None = None
+    enabled: bool = True
+    checkin_enabled: bool = True
+    concurrency_limit: int = 0
+    secrets: dict[str, Any] = Field(default_factory=dict)
+    state: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExportedCredentialFile(BaseModel):
+    """Portable unredacted credential download produced by a plugin."""
+
+    filename: str
+    content_type: str = "application/json"
+    content: bytes
+
+
+class AuthFlowSession(BaseModel):
+    """Active interactive onboarding session tracked by OAuthHub."""
+
+    session_id: str
+    plugin_id: str
+    flow_id: str
+    region: str = "default"
+    target_account_id: str | None = None
+    status: Literal["pending", "completed", "error", "cancelled", "expired"] = "pending"
+    auth_url: str | None = None
+    callback_url: str | None = None
+    user_code: str | None = None
+    message: str = ""
+    created_at: float = 0.0
+    expires_at: float = 0.0
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class AuthFlowPollResult(BaseModel):
+    """Response from polling or submitting a callback for an interactive auth flow."""
+
+    status: Literal["pending", "completed", "error", "cancelled", "expired"]
+    message: str = ""
+    account_bundle: ImportedAccountBundle | None = None
+    reauth_account_id: str | None = None
+    error_code: str | None = None
+
+
+class ActionResult(BaseModel):
+    """Result returned by single-account or batch custom plugin actions."""
+
+    ok: bool
+    message: str = ""
+    status: str = "ok"
+    data: dict[str, Any] = Field(default_factory=dict)
+    state_patch: dict[str, Any] | None = None
+    quota: QuotaSnapshot | None = None
+
+
+class ScheduledJobSpec(BaseModel):
+    """Declarative background job registered by a plugin."""
+
+    id: str
+    label: str
+    trigger: Literal["cron", "interval"] = "cron"
+    cron: str | None = None
+    interval_seconds: int | None = None
+    timezone: str = "Asia/Shanghai"
+    enabled: bool = True
+    run_on_startup: bool = False
+    handler_name: str
