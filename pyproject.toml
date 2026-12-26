@@ -2,12 +2,24 @@
 name = "kanadroute-sdk"
 version = "1.1.0"
 description = "Plugin SDK defining the contract, types, UI schema, and test kit for Kanadroute provider plugins."
+readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "AGPL-3.0-or-later" }
+license = { file = "LICENSE" }
 dependencies = [
     "pydantic>=2.9.0",
     "httpx[http2]>=0.27.2",
     "fastapi>=0.115.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/KanadrouteProject/kanadroute-sdk"
+Repository = "https://github.com/KanadrouteProject/kanadroute-sdk"
+Issues = "https://github.com/KanadrouteProject/Kanadroute/issues"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
 ]
 
 [build-system]
@@ -16,3 +28,9 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kanadroute_sdk"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["src"]
