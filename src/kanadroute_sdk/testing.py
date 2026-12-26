@@ -81,6 +81,8 @@ class DummyKernelContext:
         }
         self.alerts: list[dict[str, Any]] = []
         self.redacted: list[str] = []
+        self.model_sync_requests: int = 0
+        self.active_concurrency: dict[str, int] = {}
 
     def get_config(self) -> BaseModel:
         return self._config
@@ -164,6 +166,12 @@ class DummyKernelContext:
 
     async def set_account_credit_cooldown_clear(self, account_id: str) -> None:  # noqa: ARG002
         return None
+
+    async def sync_models(self, *, force: bool = True) -> None:  # noqa: ARG002
+        self.model_sync_requests += 1
+
+    def get_active_concurrency(self, bucket_key: str) -> int:
+        return self.active_concurrency.get(bucket_key, 0)
 
 
 async def verify_plugin_contract(plugin: ProviderPlugin, data_dir: Path) -> None:

@@ -69,6 +69,36 @@ class AccountActionSpec(BaseModel):
     supports_batch: bool = False
     region_filter: str | None = None
     icon: str = "play"
+    hidden: bool = False
+    input_fields: list[FieldHint] = Field(default_factory=list)
+    submit_label: str = "执行"
+
+
+class ActionFollowUpOption(BaseModel):
+    """Selectable option in a declarative multi-select action follow-up."""
+
+    value: str
+    label: str
+    description: str = ""
+    disabled: bool = False
+    badge: str | None = None
+
+
+class ActionFollowUp(BaseModel):
+    """Declarative follow-up UI step rendered natively in a console Sheet."""
+
+    kind: Literal["multi_select", "form", "copy_text"]
+    title: str
+    description: str = ""
+    submit_action_id: str | None = None
+    submit_label: str = "确认"
+    submit_field: str = "selected"
+    select_all_label: str = "全选可选项"
+    empty_title: str = "没有可选项"
+    empty_description: str = ""
+    options: list[ActionFollowUpOption] = Field(default_factory=list)
+    fields: list[FieldHint] = Field(default_factory=list)
+    copy_text: str = ""
 
 
 class DetailSection(BaseModel):

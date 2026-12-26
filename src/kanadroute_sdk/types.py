@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .errors import UpstreamError
+from .ui_schema import ActionFollowUp
 
 
 class HttpClientProfile(BaseModel):
@@ -31,6 +32,24 @@ class RefreshPolicy(BaseModel):
     skew_seconds: int = 300
     auto_keepalive: bool = False
     keepalive_interval_seconds: int = 1800
+
+
+class ConcurrencyBucket(BaseModel):
+    """Single named concurrency quota bucket enforced atomically by the kernel."""
+
+    key: str
+    limit: int = 0  # <= 0 means unlimited (still tracked for observability)
+    label: str = ""
+
+
+class ConcurrencyPolicy(BaseModel):
+    """Declarative multi-bucket concurrency policy returned by a plugin."""
+
+    buckets: list[ConcurrencyBucket] = Field(default_factory=list)
+    on_saturated: Literal["wait", "failover", "fail_fast"] = "wait"
+    reject_status: int = 429
+    reject_message: str = "并发数超限"
+    wait_timeout: float | None = None
 
 
 @dataclass(slots=True)
@@ -126,6 +145,7 @@ class UsageData(BaseModel):
     cache_creation_tokens: int = 0
     reasoning_tokens: int = 0
     credits: float | None = None
+    extra: dict[str, Any] = Field(default_factory=dict)
 
 
 class StreamEventKind(StrEnum):
@@ -254,6 +274,9 @@ class ActionResult(BaseModel):
     data: dict[str, Any] = Field(default_factory=dict)
     state_patch: dict[str, Any] | None = None
     quota: QuotaSnapshot | None = None
+    refresh_models: bool = False
+    refresh_pool: bool = False
+    follow_up: ActionFollowUp | None = None
 
 
 class ScheduledJobSpec(BaseModel):

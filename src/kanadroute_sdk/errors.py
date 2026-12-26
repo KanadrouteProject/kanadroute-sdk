@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Literal
 
 
 class UpstreamErrorKind(StrEnum):
@@ -40,6 +41,9 @@ class UpstreamError(Exception):
         raw_content_type: str | None = None,
         should_mark_reauth: bool = False,
         error_type: str | None = None,
+        retry_action: Literal["default", "backoff_same_account", "failover", "abort"] = "default",
+        backoff_seconds: float | None = None,
+        skip_cooldown: bool = False,
     ) -> None:
         super().__init__(message)
         self.kind = kind
@@ -54,6 +58,9 @@ class UpstreamError(Exception):
         self.raw_content_type = raw_content_type
         self.should_mark_reauth = should_mark_reauth
         self.error_type = error_type or _default_error_type(kind)
+        self.retry_action = retry_action
+        self.backoff_seconds = backoff_seconds
+        self.skip_cooldown = skip_cooldown
 
 
 def _default_error_type(kind: UpstreamErrorKind) -> str:

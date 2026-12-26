@@ -10,6 +10,8 @@ from .types import (
     AuthFlowPollResult,
     AuthFlowSession,
     CanonicalChatRequest,
+    ConcurrencyBucket,
+    ConcurrencyPolicy,
     ExportedCredentialFile,
     HttpClientProfile,
     ImportedAccountBundle,
@@ -26,6 +28,8 @@ from .types import (
 )
 from .ui_schema import (
     AccountActionSpec,
+    ActionFollowUp,
+    ActionFollowUpOption,
     AuthFlowSpec,
     BuiltinColumnSpec,
     BuiltinPagePayload,
@@ -37,11 +41,13 @@ from .ui_schema import (
     SettingsSectionSpec,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "AccountActionSpec",
     "AccountContext",
+    "ActionFollowUp",
+    "ActionFollowUpOption",
     "ActionResult",
     "AuthFlowPollResult",
     "AuthFlowSession",
@@ -51,6 +57,8 @@ __all__ = [
     "BuiltinPageSpec",
     "BuiltinStatSpec",
     "CanonicalChatRequest",
+    "ConcurrencyBucket",
+    "ConcurrencyPolicy",
     "DetailSection",
     "ExportedCredentialFile",
     "FieldHint",

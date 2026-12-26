@@ -18,6 +18,8 @@ from .types import (
     AuthFlowPollResult,
     AuthFlowSession,
     CanonicalChatRequest,
+    ConcurrencyBucket,
+    ConcurrencyPolicy,
     ExportedCredentialFile,
     HttpClientProfile,
     ImportedAccountBundle,
@@ -108,6 +110,74 @@ class ProviderPlugin(ABC):
     def reject_on_account_concurrency_limit(self) -> bool:
         """When True, fail fast with HTTP 429 instead of queuing for a concurrency slot."""
         return False
+
+    def get_concurrency_policy(
+        self,
+        account: AccountContext,
+        req: CanonicalChatRequest | None = None,  # noqa: ARG002
+    ) -> ConcurrencyPolicy:
+        """Return the declarative multi-bucket concurrency policy for a request/account.
+
+        The default implementation aggregates the legacy concurrency hooks so 1.0.x
+        plugins remain fully compatible without modification.
+        """
+        buckets: list[ConcurrencyBucket] = []
+        plugin_limit = self.get_global_concurrency_default()
+        if plugin_limit > 0:
+            buckets.append(
+                ConcurrencyBucket(
+                    key=f"plugin:{self.manifest.id}",
+                    limit=plugin_limit,
+                    label="插件总并发数",
+                )
+            )
+        scope_key, scope_limit = self.get_concurrency_scope(account)
+        if scope_key:
+            buckets.append(
+                ConcurrencyBucket(
+                    key=scope_key,
+                    limit=scope_limit,
+                    label="区域总并发数",
+                )
+            )
+        acc_limit = self.get_account_concurrency_limit(account)
+        buckets.append(
+            ConcurrencyBucket(
+                key=f"account:{account.id}",
+                limit=acc_limit,
+                label="单账号并发数",
+            )
+        )
+        return ConcurrencyPolicy(
+            buckets=buckets,
+            on_saturated="fail_fast" if self.reject_on_account_concurrency_limit() else "wait",
+        )
+
+    def validate_account_bundle(
+        self,
+        bundle: ImportedAccountBundle,
+        existing_accounts: list[AccountContext],
+        *,
+        target_account_id: str | None = None,
+    ) -> None:
+        """Validate an incoming account bundle before persistence.
+
+        Raise `ValueError` with a user-facing message to reject with HTTP 409.
+        """
+        if self.requires_unique_device_id() and bundle.device_id:
+            for existing in existing_accounts:
+                if existing.id != target_account_id and existing.device_id == bundle.device_id:
+                    raise ValueError(
+                        f"Device ID '{bundle.device_id}' is already bound to another account"
+                    )
+
+    def rank_accounts(
+        self,
+        candidates: list[AccountContext],
+        req: CanonicalChatRequest | None = None,  # noqa: ARG002
+    ) -> list[AccountContext]:
+        """Optionally filter or reorder eligible candidate accounts before dispatch."""
+        return candidates
 
     # --- Catalog ---
 
