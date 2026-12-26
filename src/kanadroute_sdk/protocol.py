@@ -87,6 +87,28 @@ class ProviderPlugin(ABC):
     def get_global_concurrency_default(self) -> int:
         return 0
 
+    def get_account_concurrency_limit(self, account: AccountContext) -> int:
+        """Return effective per-account concurrency limit (0 = unlimited).
+
+        Subclasses supporting region-specific defaults may override this while
+        keeping `account.concurrency_limit > 0` as the per-account override.
+        """
+        if account.concurrency_limit > 0:
+            return account.concurrency_limit
+        return self.get_account_concurrency_default()
+
+    def get_concurrency_scope(self, account: AccountContext) -> tuple[str | None, int]:  # noqa: ARG002
+        """Return `(scope_key, total_limit)` for region/edition-scoped total concurrency.
+
+        A `total_limit` of `0` means unlimited, while still returning a non-empty
+        `scope_key` lets the concurrency manager track active counts for live updates.
+        """
+        return (None, 0)
+
+    def reject_on_account_concurrency_limit(self) -> bool:
+        """When True, fail fast with HTTP 429 instead of queuing for a concurrency slot."""
+        return False
+
     # --- Catalog ---
 
     @abstractmethod
