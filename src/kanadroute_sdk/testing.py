@@ -14,7 +14,7 @@ from .errors import UpstreamError, UpstreamErrorKind
 from .manifest import PluginManifest
 from .protocol import ProviderPlugin
 from .types import AccountContext
-from .ui_schema import BuiltinPagePayload
+from .ui_schema import BuiltinPagePayload, CredentialImportFormat
 
 
 class InMemoryWalJournal:
@@ -188,6 +188,13 @@ async def verify_plugin_contract(plugin: ProviderPlugin, data_dir: Path) -> None
     ui_schema = plugin.get_ui_schema()
     ui_json = ui_schema.model_dump_json()
     assert ui_json
+    seen_import_ids: set[str] = set()
+    for imp in ui_schema.import_formats:
+        assert isinstance(imp, CredentialImportFormat)
+        assert imp.id and imp.id.strip(), "CredentialImportFormat.id must be non-empty"
+        assert imp.label and imp.label.strip(), "CredentialImportFormat.label must be non-empty"
+        assert imp.id not in seen_import_ids, f"Duplicate import format id '{imp.id}'"
+        seen_import_ids.add(imp.id)
 
     profile = plugin.get_http_profile()
     assert profile.connect_timeout > 0

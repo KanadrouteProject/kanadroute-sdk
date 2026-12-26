@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class FieldHint(BaseModel):
@@ -159,13 +159,76 @@ class BuiltinPagePayload(BaseModel):
     row_extras: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
+class CredentialImportFormat(BaseModel):
+    """Declarative login credential import format rendered natively in a Console Sheet."""
+
+    id: str
+    label: str
+    description: str = ""
+    input_mode: Literal["file_or_paste", "file_only", "paste_only", "form"] = "file_or_paste"
+    content_format: Literal["json", "text"] = "json"
+    accept: str = ".json"
+    multiple: bool = True
+    supports_reauth: bool = False
+    regions: list[str] = Field(default_factory=lambda: ["default"])
+    fields: list[FieldHint] = Field(default_factory=list)
+    placeholder: str = ""
+    example: str = ""
+
+
 class PluginUISchema(BaseModel):
     """Complete UI extension bundle returned by `ProviderPlugin.get_ui_schema()`."""
 
     auth_flows: list[AuthFlowSpec] = Field(default_factory=list)
     account_actions: list[AccountActionSpec] = Field(default_factory=list)
     settings_sections: list[SettingsSectionSpec] = Field(default_factory=list)
-    import_formats: list[AuthFlowSpec] = Field(default_factory=list)
+    import_formats: list[CredentialImportFormat] = Field(default_factory=list)
     supports_export: bool = False
     account_table_hint: list[str] = Field(default_factory=list)
     builtin_pages: list[BuiltinPageSpec] = Field(default_factory=list)
+
+    @field_validator("import_formats", mode="before")
+    @classmethod
+    def _coerce_import_formats(cls, value: Any) -> Any:
+        if not isinstance(value, list):
+            return value
+        out: list[Any] = []
+        for item in value:
+            if isinstance(item, CredentialImportFormat):
+                out.append(item)
+            elif isinstance(item, AuthFlowSpec):
+                out.append(
+                    {
+                        "id": item.id,
+                        "label": item.label,
+                        "description": item.description,
+                        "input_mode": "form" if item.kind == "form" else "file_or_paste",
+                        "content_format": "json",
+                        "accept": item.accept,
+                        "multiple": item.kind == "file_upload",
+                        "supports_reauth": item.supports_reauth,
+                        "regions": list(item.regions),
+                        "fields": [f.model_dump() for f in item.fields],
+                    }
+                )
+            elif isinstance(item, dict) and "kind" in item and "input_mode" not in item:
+                kind = item.get("kind")
+                out.append(
+                    {
+                        "id": item.get("id", ""),
+                        "label": item.get("label", ""),
+                        "description": item.get("description", ""),
+                        "input_mode": "form" if kind == "form" else "file_or_paste",
+                        "content_format": item.get("content_format", "json"),
+                        "accept": item.get("accept", ".json"),
+                        "multiple": bool(item.get("multiple", kind == "file_upload")),
+                        "supports_reauth": bool(item.get("supports_reauth", False)),
+                        "regions": list(item.get("regions") or ["default"]),
+                        "fields": list(item.get("fields") or []),
+                        "placeholder": item.get("placeholder", ""),
+                        "example": item.get("example", ""),
+                    }
+                )
+            else:
+                out.append(item)
+        return out

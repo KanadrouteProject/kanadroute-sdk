@@ -12,9 +12,11 @@ from .types import (
     CanonicalChatRequest,
     ConcurrencyBucket,
     ConcurrencyPolicy,
+    CredentialImportPayload,
     ExportedCredentialFile,
     HttpClientProfile,
     ImportedAccountBundle,
+    ImportedCredentialFile,
     ModelDescriptor,
     PreparedRequest,
     QuotaBucket,
@@ -25,6 +27,7 @@ from .types import (
     StreamEvent,
     StreamEventKind,
     UsageData,
+    extract_import_json_documents,
 )
 from .ui_schema import (
     AccountActionSpec,
@@ -35,13 +38,14 @@ from .ui_schema import (
     BuiltinPagePayload,
     BuiltinPageSpec,
     BuiltinStatSpec,
+    CredentialImportFormat,
     DetailSection,
     FieldHint,
     PluginUISchema,
     SettingsSectionSpec,
 )
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 __all__ = [
     "AccountActionSpec",
@@ -59,11 +63,14 @@ __all__ = [
     "CanonicalChatRequest",
     "ConcurrencyBucket",
     "ConcurrencyPolicy",
+    "CredentialImportFormat",
+    "CredentialImportPayload",
     "DetailSection",
     "ExportedCredentialFile",
     "FieldHint",
     "HttpClientProfile",
     "ImportedAccountBundle",
+    "ImportedCredentialFile",
     "JournalCorruptError",
     "KernelContext",
     "ModelDescriptor",
@@ -85,4 +92,5 @@ __all__ = [
     "UsageData",
     "WalJournalClient",
     "__version__",
+    "extract_import_json_documents",
 ]

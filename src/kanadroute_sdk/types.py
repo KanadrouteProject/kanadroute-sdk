@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Literal
@@ -227,6 +228,76 @@ class ImportedAccountBundle(BaseModel):
     concurrency_limit: int = 0
     secrets: dict[str, Any] = Field(default_factory=dict)
     state: dict[str, Any] = Field(default_factory=dict)
+
+
+class ImportedCredentialFile(BaseModel):
+    """Single uploaded credential file forwarded to `ProviderPlugin.import_account`."""
+
+    filename: str = ""
+    content: str = ""
+    data: Any = None
+
+
+class CredentialImportPayload(BaseModel):
+    """Standardized credential import payload supporting files, pasted text, and form params."""
+
+    files: list[ImportedCredentialFile] = Field(default_factory=list)
+    data: Any = None
+    raw_text: str = ""
+    region: str | None = None
+    reauth_account_id: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+_IMPORT_WRAPPER_KEYS = frozenset({"files", "data", "raw_text", "region", "reauth_account_id", "params"})
+
+
+def extract_import_json_documents(payload: dict[str, Any]) -> list[Any]:
+    """Extract parsed JSON documents from any standard or legacy `import_account` payload.
+
+    Supports:
+    1. Multi-file `files` list (`{"data": ...}` or `{"content": "<json>", "filename": ...}` or raw dicts)
+    2. Pre-parsed `data` field (object or array)
+    3. Pasted JSON string in `raw_text`
+    4. Legacy raw JSON object passed directly as `payload`
+    """
+    if not isinstance(payload, dict):
+        raise ValueError("导入载荷必须是 JSON 对象")
+
+    docs: list[Any] = []
+    files = payload.get("files")
+    if isinstance(files, list) and files:
+        for entry in files:
+            if isinstance(entry, dict) and "data" in entry and entry["data"] is not None:
+                docs.append(entry["data"])
+            elif isinstance(entry, dict) and isinstance(entry.get("content"), str):
+                filename = str(entry.get("filename") or "上传文件").strip() or "上传文件"
+                raw = entry["content"].strip()
+                if not raw:
+                    raise ValueError(f"文件「{filename}」内容为空")
+                try:
+                    docs.append(json.loads(raw))
+                except json.JSONDecodeError as exc:
+                    raise ValueError(
+                        f"文件「{filename}」不是有效的 JSON（第 {exc.lineno} 行第 {exc.colno} 列）"
+                    ) from None
+            else:
+                docs.append(entry)
+    elif "data" in payload and payload["data"] is not None:
+        docs.append(payload["data"])
+    elif isinstance(payload.get("raw_text"), str) and payload["raw_text"].strip():
+        try:
+            docs.append(json.loads(payload["raw_text"].strip()))
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"导入内容不是有效的 JSON（第 {exc.lineno} 行第 {exc.colno} 列）"
+            ) from None
+    elif any(key not in _IMPORT_WRAPPER_KEYS for key in payload):
+        docs.append(payload)
+
+    if not docs:
+        raise ValueError("未提供可解析的凭据内容")
+    return docs
 
 
 class ExportedCredentialFile(BaseModel):

@@ -13,11 +13,15 @@ from kanadroute_sdk import (
     ActionFollowUp,
     ActionFollowUpOption,
     ActionResult,
+    AuthFlowSpec,
     CanonicalChatRequest,
     ConcurrencyBucket,
     ConcurrencyPolicy,
+    CredentialImportFormat,
+    CredentialImportPayload,
     FieldHint,
     ImportedAccountBundle,
+    ImportedCredentialFile,
     ModelDescriptor,
     PluginManifest,
     PluginUISchema,
@@ -29,6 +33,7 @@ from kanadroute_sdk import (
     UpstreamErrorKind,
     UsageData,
     __version__,
+    extract_import_json_documents,
 )
 from kanadroute_sdk.testing import DummyKernelContext, verify_plugin_contract
 from pydantic import BaseModel
@@ -102,7 +107,7 @@ class _InlinePlugin(ProviderPlugin):
 
 
 def test_sdk_version_and_manifest_replaces_ids() -> None:
-    assert __version__ == "1.1.0"
+    assert __version__ == "1.2.0"
     manifest = PluginManifest(
         id="new-id",
         name="New Plugin",
@@ -207,3 +212,105 @@ async def test_dummy_context_and_verify_plugin_contract(tmp_path: Path) -> None:
         assert ctx.get_active_concurrency("demo:cn") == 0
         ctx.active_concurrency["demo:cn"] = 3
         assert ctx.get_active_concurrency("demo:cn") == 3
+
+
+def test_credential_import_format_and_legacy_coercion() -> None:
+    schema = PluginUISchema(
+        import_formats=[
+            CredentialImportFormat(
+                id="modern_json",
+                label="现代 JSON 导入",
+                description="支持上传或粘贴",
+                input_mode="file_or_paste",
+                supports_reauth=True,
+                regions=["cn", "global"],
+            ),
+            AuthFlowSpec(
+                id="legacy_upload",
+                label="旧版上传格式",
+                description="兼容旧版 AuthFlowSpec",
+                kind="file_upload",
+                accept=".json",
+                supports_reauth=True,
+                regions=["cn"],
+            ),
+            AuthFlowSpec(
+                id="legacy_form",
+                label="旧版表单格式",
+                kind="form",
+                fields=[FieldHint(name="token", label="令牌", required=True)],
+            ),
+        ]
+    )
+    modern, legacy_upload, legacy_form = schema.import_formats
+    assert isinstance(modern, CredentialImportFormat)
+    assert modern.supports_reauth is True
+    assert modern.multiple is True
+
+    assert isinstance(legacy_upload, CredentialImportFormat)
+    assert legacy_upload.id == "legacy_upload"
+    assert legacy_upload.input_mode == "file_or_paste"
+    assert legacy_upload.multiple is True
+    assert legacy_upload.supports_reauth is True
+
+    assert isinstance(legacy_form, CredentialImportFormat)
+    assert legacy_form.input_mode == "form"
+    assert legacy_form.multiple is False
+    assert legacy_form.fields[0].name == "token"
+
+    dict_schema = PluginUISchema.model_validate(
+        {
+            "import_formats": [
+                {"id": "raw_legacy", "label": "旧版字典", "kind": "file_upload", "accept": ".json"}
+            ]
+        }
+    )
+    assert isinstance(dict_schema.import_formats[0], CredentialImportFormat)
+    assert dict_schema.import_formats[0].multiple is True
+
+    payload_model = CredentialImportPayload(
+        files=[ImportedCredentialFile(filename="a.json", content='{"k": 1}', data={"k": 1})],
+        region="cn",
+    )
+    assert payload_model.files[0].filename == "a.json"
+
+
+def test_extract_import_json_documents_all_shapes() -> None:
+    # 1. files with pre-parsed data and raw JSON content
+    docs = extract_import_json_documents(
+        {
+            "files": [
+                {"filename": "one.json", "data": {"id": 1}},
+                {"filename": "two.json", "content": '{"id": 2}'},
+                {"id": 3},
+            ]
+        }
+    )
+    assert docs == [{"id": 1}, {"id": 2}, {"id": 3}]
+
+    # 2. data field (dict and list)
+    assert extract_import_json_documents({"data": {"a": 1}}) == [{"a": 1}]
+    assert extract_import_json_documents({"data": [{"a": 1}, {"a": 2}]}) == [[{"a": 1}, {"a": 2}]]
+
+    # 3. raw_text paste
+    assert extract_import_json_documents({"raw_text": '  {"token": "abc"}  '}) == [{"token": "abc"}]
+
+    # 4. legacy raw dict
+    assert extract_import_json_documents({"access_token": "tok"}) == [{"access_token": "tok"}]
+
+    # 5. invalid JSON errors do not leak secret contents
+    with pytest.raises(ValueError, match="secret.json") as exc_info:
+        extract_import_json_documents(
+            {"files": [{"filename": "secret.json", "content": "{super-secret-value"}]}
+        )
+    assert "super-secret-value" not in str(exc_info.value)
+
+    with pytest.raises(ValueError, match="不是有效的 JSON") as exc_info2:
+        extract_import_json_documents({"raw_text": "{another-secret"})
+    assert "another-secret" not in str(exc_info2.value)
+
+    # 6. empty payloads rejected
+    with pytest.raises(ValueError, match="未提供可解析的凭据内容"):
+        extract_import_json_documents({})
+    with pytest.raises(ValueError, match="未提供可解析的凭据内容"):
+        extract_import_json_documents({"files": [], "raw_text": "   ", "region": "cn"})
